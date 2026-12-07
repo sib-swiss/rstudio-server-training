@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+
+name = "sc-2026-11" # one per course RUN
+
+# Course-only key with a credit limit, created on openrouter.ai.
+# Prefer the environment over this file:
+#   export TF_VAR_openrouter_api_key=sk-or-v1-...
+# openrouter_api_key = "sk-or-v1-..."

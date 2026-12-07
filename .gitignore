@@ -1,0 +1,10 @@
+# Terraform working files
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+
+# Never commit: real values and generated secrets
+terraform.tfvars
+*.auto.tfvars
+credentials.csv
