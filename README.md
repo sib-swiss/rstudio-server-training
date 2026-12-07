@@ -46,17 +46,35 @@ module "course_server" {
   rstudio_base_image = "sibswiss/training-proteomics-rstudio:2027.1"
   openrouter_api_key = var.openrouter_api_key
 
-  # --- optional: the knobs a new course usually touches -----------------
-  # Values shown are the defaults; delete any line you do not need to change.
+  # --- optional ---------------------------------------------------------
+  # Every value shown is the default; delete any line you are not changing.
 
-  architecture   = "x86_64" # "arm64" for Graviton (r8g, m8g, c8g, t4g)
-  root_volume_gb = 100      # OS and Docker images; raise for a big course image
-  data_volume_gb = 600      # /home, /group_work, LiteLLM db, certificates
-  group_count    = 4        # pre-made /group_work/group1..N; 0 for none
+  # placement and hardware
+  availability_zone = "eu-central-1a" # must be inside the provider's region
+  architecture      = "x86_64"        # "arm64" for Graviton (r8g, m8g, c8g, t4g)
+  root_volume_gb    = 100             # OS, Docker images AND container /tmp
+  data_volume_gb    = 600             # /home, /group_work, LiteLLM db, certs
 
-  goose_version    = "v1.53.0"
-  openrouter_model = "deepseek/deepseek-v4.1-flash-1017" # what the proxy calls
-  llm_model_alias  = "deepseek-v4.1-flash"               # what participants see
+  # accounts
+  extra_users = []  # trainers, e.g. ["trainer1", "trainer2"]
+  group_count = 4   # pre-made /group_work/group1..N; 0 for none
+
+  # who can reach the web interface
+  allowed_cidrs = ["0.0.0.0/0"] # narrow if everyone is on one network
+
+  # LLM access
+  openrouter_model        = "deepseek/deepseek-v4.1-flash-1017" # proxy calls this
+  llm_model_alias         = "deepseek-v4.1-flash"               # participants see this
+  llm_budget_per_user_usd = 10                                  # whole course, per account
+  llm_rpm_per_user        = 60
+
+  # pinned software
+  goose_version   = "v1.53.0"
+  litellm_version = "v1.102.4"
+
+  # hand-out list; relative to the directory terraform runs in.
+  # null skips the file and leaves only the `credentials` output.
+  credentials_file = "credentials.csv"
 }
 
 output "url" { value = module.course_server.url }
@@ -198,6 +216,19 @@ This deletes the data volume with all home directories too. Also revoke the
 OpenRouter key.
 
 ## Things to know
+
+- **Which volume fills up.** The data volume (`data_volume_gb`) is bind-mounted
+  as the container's `/home` and `/group_work`, so everything a participant
+  saves in their home directory — including packages they install themselves,
+  which land in a personal library because accounts cannot write the shared one
+  — lands there and survives instance replacement.
+
+  Everything else is the **root** volume (`root_volume_gb`, 100 GiB by default):
+  the OS, the Docker images, and — easy to miss — the container's `/tmp`, which
+  is where `tempdir()` points. A participant writing a large intermediate object
+  to `tempfile()` consumes root-volume space, not their generous home. Nothing
+  sets `TMPDIR` to the data volume. For a course with big temporary files, raise
+  `root_volume_gb` rather than only `data_volume_gb`.
 
 - **Memory is shared.** Open-source RStudio Server has no per-user limits. The
   RStudio container may use all but 12 GiB of the instance's memory. When it runs

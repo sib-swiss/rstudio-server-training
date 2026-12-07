@@ -38,16 +38,26 @@ def norm(v: str) -> str:
     return v.strip()
 
 
-def defaults(path: str) -> dict[str, str]:
+def defaults(path: str) -> tuple[dict[str, str], set[str]]:
+    """Return {variable: default} and the set of every variable declared.
+
+    A variable whose block carries `# readme:skip` is left out of both, for
+    the rare knob too niche to belong in the usage example.
+    """
     text = open(path).read()
-    out = {}
+    out: dict[str, str] = {}
+    declared: set[str] = set()
     marks = [(m.group(1), m.start()) for m in VAR_BLOCK.finditer(text)]
     for i, (name, start) in enumerate(marks):
         end = marks[i + 1][1] if i + 1 < len(marks) else len(text)
-        d = DEFAULT.search(text, start, end)
+        block = text[start:end]
+        if "readme:skip" in block:
+            continue
+        declared.add(name)
+        d = DEFAULT.search(block)
         if d:
             out[name] = norm(d.group(1))
-    return out
+    return out, declared
 
 
 def main() -> int:
@@ -59,9 +69,10 @@ def main() -> int:
         print(__doc__, file=sys.stderr)
         return 2
 
-    known = defaults(args[0])
+    known, declared = defaults(args[0])
     problems = []
     checked = 0
+    mentioned: set[str] = set()
 
     for path in args[1:]:
         # Point the reader at the file they can actually edit.
@@ -81,6 +92,8 @@ def main() -> int:
             if not m:
                 continue
             name, value = m.group(1), norm(m.group(2))
+            if name in declared:
+                mentioned.add(name)
             if name not in known or value.startswith("var."):
                 continue
             checked += 1
@@ -96,7 +109,18 @@ def main() -> int:
         print("  Either update the README, or mark the line `# not-a-default`.")
         return 1
 
-    print(f"ok   README defaults match variables.tf ({checked} compared)")
+    # The usage example is meant to list every variable, so a new one added to
+    # variables.tf without a line in the README is a gap, not a style choice.
+    missing = sorted(declared - mentioned)
+    if missing:
+        print(f"FAIL {label or 'the usage example'} does not mention: "
+              f"{', '.join(missing)}")
+        print("  Add each to the example, or mark its variables.tf block "
+              "`# readme:skip`.")
+        return 1
+
+    print(f"ok   README defaults match variables.tf ({checked} compared, "
+          f"{len(declared)} variables all present)")
     return 0
 
 
