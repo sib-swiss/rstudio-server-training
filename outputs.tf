@@ -14,8 +14,13 @@ output "instance_id" {
 }
 
 output "ssm_command" {
-  description = "Ready-to-paste admin shell command."
+  description = "Ready-to-paste admin shell command (needs ssm:StartSession on your IAM identity)."
   value       = "aws ssm start-session --target ${aws_instance.server.id}"
+}
+
+output "ssh_command" {
+  description = "Ready-to-paste admin shell command over SSH, or null when ssh_public_key is unset."
+  value       = local.ssh_enabled ? "ssh ubuntu@${aws_eip.server.public_ip}" : null
 }
 
 output "data_volume_id" {

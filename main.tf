@@ -26,12 +26,42 @@ resource "aws_security_group" "server" {
     }
   }
 
+  # Opened only when ssh_public_key is set. Deliberately a separate CIDR list
+  # from allowed_cidrs: the web interface is for participants, a shell is not.
+  dynamic "ingress" {
+    for_each = local.ssh_enabled ? [22] : []
+    content {
+      from_port   = ingress.value
+      to_port     = ingress.value
+      protocol    = "tcp"
+      cidr_blocks = var.ssh_allowed_cidrs
+    }
+  }
+
   egress {
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
     cidr_blocks = ["0.0.0.0/0"]
   }
+
+  lifecycle {
+    precondition {
+      condition     = !local.ssh_enabled || try(length(var.ssh_allowed_cidrs) > 0, false)
+      error_message = "ssh_public_key is set, so ssh_allowed_cidrs must list who may reach port 22. There is no default: pass [\"<your-ip>/32\"], or [\"0.0.0.0/0\"] if you really mean the whole internet."
+    }
+  }
+}
+
+locals {
+  ssh_enabled = var.ssh_public_key != null && var.ssh_public_key != ""
+}
+
+resource "aws_key_pair" "admin" {
+  count = local.ssh_enabled ? 1 : 0
+
+  key_name   = "${var.name}-admin"
+  public_key = var.ssh_public_key
 }
 
 # A fixed address, so the URL (and its certificate) survives instance replacement.
@@ -162,6 +192,7 @@ resource "aws_instance" "server" {
   subnet_id              = data.aws_subnet.default.id
   vpc_security_group_ids = [aws_security_group.server.id]
   iam_instance_profile   = aws_iam_instance_profile.server.name
+  key_name               = local.ssh_enabled ? aws_key_pair.admin[0].key_name : null
 
   user_data_base64            = data.cloudinit_config.server.rendered
   user_data_replace_on_change = true

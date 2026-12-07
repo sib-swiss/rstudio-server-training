@@ -62,6 +62,11 @@ module "course_server" {
   # who can reach the web interface
   allowed_cidrs = ["0.0.0.0/0"] # narrow if everyone is on one network
 
+  # admin shell. Leave both null to use SSM Session Manager (no open port).
+  # Setting a key opens port 22 instead; see "Getting an admin shell" below.
+  ssh_public_key    = null # e.g. file("~/.ssh/id_ed25519.pub")
+  ssh_allowed_cidrs = null # required once ssh_public_key is set, e.g. ["1.2.3.4/32"]
+
   # LLM access
   openrouter_model        = "deepseek/deepseek-v4.1-flash-1017" # proxy calls this
   llm_model_alias         = "deepseek-v4.1-flash"               # participants see this
@@ -83,6 +88,7 @@ output "url" { value = module.course_server.url }
 output "hostname" { value = module.course_server.hostname }
 output "instance_id" { value = module.course_server.instance_id }
 output "ssm_command" { value = module.course_server.ssm_command }
+output "ssh_command" { value = module.course_server.ssh_command }
 output "data_volume_id" { value = module.course_server.data_volume_id }
 
 output "credentials" {
@@ -141,41 +147,104 @@ encrypted backend, and `terraform destroy` after the course.
 
 ## Before the first run
 
-- Terraform ≥ 1.6, the AWS CLI with credentials for the target account, and the
-  [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
-  for admin access (there is no SSH port).
-- **`ssm:StartSession` on your own IAM identity.** Session Manager checks both
-  ends. This module gives the *instance* `AmazonSSMManagedInstanceCore`, but the
-  *person* opening a shell needs their own identity-based policy, and no AWS
-  managed policy grants just that. Without it:
-
-  ```
-  AccessDeniedException ... is not authorized to perform: ssm:StartSession
-  ... because no identity-based policy allows the ssm:StartSession action
-  ```
-
-  `docs/operator-policy.json` is a least-privilege policy scoped by the `Name`
-  tag the module sets, so it grants a shell on one course's server and nothing
-  else. Attach it to each trainer who needs admin access:
-
-  ```bash
-  jq 'del(._comment)' docs/operator-policy.json \
-    | sed 's/COURSE-NAME/sc-2026-11/' > /tmp/policy.json
-
-  aws iam create-policy --policy-name course-server-operator \
-    --policy-document file:///tmp/policy.json
-
-  aws iam attach-user-policy --user-name <you> \
-    --policy-arn arn:aws:iam::<account-id>:policy/course-server-operator
-  ```
-
-  Sort this out before course day; if someone else administers the AWS account,
-  that file is what to send them.
+- Terraform ≥ 1.6 and the AWS CLI with credentials for the target account.
+- **A way into an admin shell**, settled before course day — see
+  [Getting an admin shell](#getting-an-admin-shell). Either route needs
+  something arranged in advance: an IAM permission, or an SSH key passed to the
+  module.
 - **vCPU quota.** A large instance such as `r7i.16xlarge` needs 64 vCPUs under
   "Running On-Demand Standard (A, C, D, H, I, M, R, T, Z) instances" in your
   region. Check Service Quotas well ahead; increases can take days.
 - **OpenRouter key.** Create one for this course only, with a credit limit of
   roughly `participants × llm_budget_per_user_usd` plus a margin.
+
+## Getting an admin shell
+
+Administering the server — watching the bootstrap log, reading LLM spend,
+restarting RStudio — means a root shell on the **host**, not inside a container.
+There are two ways in, and you only need one. Both land in the same place.
+
+### SSM Session Manager (default)
+
+Nothing to configure, no open port, no key to distribute, and every session is
+logged by AWS:
+
+```bash
+aws ssm start-session --target "$(terraform output -raw instance_id)"
+```
+
+It needs the
+[Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
+locally, and — the part that catches people — **`ssm:StartSession` on your own
+IAM identity**. Session Manager checks both ends. This module gives the
+*instance* `AmazonSSMManagedInstanceCore`, but the *person* opening the shell
+needs their own identity-based policy, and no AWS managed policy grants just
+that. Without it:
+
+```
+AccessDeniedException ... is not authorized to perform: ssm:StartSession
+... because no identity-based policy allows the ssm:StartSession action
+```
+
+`docs/operator-policy.json` is a least-privilege policy scoped by the `Name` tag
+the module sets, so it grants a shell on one course's server and nothing else:
+
+```bash
+jq 'del(._comment)' docs/operator-policy.json \
+  | sed 's/COURSE-NAME/sc-2026-11/' > /tmp/policy.json
+
+aws iam create-policy --policy-name course-server-operator \
+  --policy-document file:///tmp/policy.json
+
+aws iam attach-user-policy --user-name <you> \
+  --policy-arn arn:aws:iam::<account-id>:policy/course-server-operator
+```
+
+If someone else administers the AWS account, that file is what to send them.
+
+### SSH (when you cannot get that IAM permission)
+
+Attaching an IAM policy to yourself needs IAM rights you may well not have,
+while launching the server only needs EC2 rights. If you are in that position,
+SSH gets you in with **no extra IAM at all**: a security group and a key pair
+are the whole authorisation story.
+
+Fill in the two `ssh_*` arguments of the module block, which the quick-start
+above leaves `null`:
+
+      ssh_public_key    = file("~/.ssh/id_ed25519.pub")
+      ssh_allowed_cidrs = ["203.0.113.7/32"]  # curl -s https://checkip.amazonaws.com
+
+then:
+
+```bash
+terraform apply
+$(terraform output -raw ssh_command)     # ssh ubuntu@<the elastic ip>
+```
+
+You log in as `ubuntu`, with passwordless `sudo`. Points worth knowing:
+
+- Port 22 exists **only** when `ssh_public_key` is set. The default is `null`,
+  which is the no-open-port behaviour above.
+- `ssh_allowed_cidrs` has no default on purpose. Port 22 open to the whole
+  internet collects continuous brute-force traffic, and that should be a
+  decision rather than something you inherit. Terraform refuses the plan if you
+  set a key without saying who may reach it. `["0.0.0.0/0"]` is accepted if you
+  move between networks and accept the noise — password login is off either way,
+  so the key is what protects you.
+- It is deliberately a separate list from `allowed_cidrs`: the web interface is
+  for participants, a shell is not.
+- Pass the **public** half — the file ending in `.pub`. It ends up in the
+  Terraform state and in the instance's metadata, both of which already hold
+  far more sensitive things, but a private key does not belong in either.
+- Connect by IP rather than the `sslip.io` hostname. Both work; the IP is what
+  `ssh_command` prints, and it keeps SSH independent of DNS.
+- **Decide before the course starts.** Adding or removing the key later changes
+  the instance's `key_name`, which AWS can only do by **replacing the
+  instance** — the same ~15 minutes of downtime as changing
+  `participant_count`. Home directories, LLM spend and the URL survive;
+  everyone's session does not. Widening `ssh_allowed_cidrs` is just a security
+  group change and is free.
 
 ## Running a course
 
@@ -184,6 +253,8 @@ encrypted backend, and `terraform destroy` after the course.
 
 ```bash
 aws ssm start-session --target "$(terraform output -raw instance_id)"
+# or, with SSH configured:  $(terraform output -raw ssh_command)
+
 sudo tail -f /var/log/course-bootstrap.log    # ends with "bootstrap finished: https://..."
 ```
 
@@ -211,7 +282,7 @@ Adapt step 6 to your own course's heaviest step.
 
 ### During the course
 
-On the host (via `aws ssm start-session`), in `/opt/course`:
+On the host ([admin shell](#getting-an-admin-shell)), in `/opt/course`:
 
 ```bash
 sudo docker compose exec llm-proxy python3 /run/course/create_llm_keys.py report   # LLM spend per account
@@ -326,7 +397,7 @@ Most courses need nothing but the five required variables. Beyond that:
 ├── main.tf                network, IAM, instance, volumes, cloud-init
 ├── secrets.tf             generated per-account passwords and proxy keys
 ├── variables.tf           inputs; no default = required on purpose
-├── outputs.tf             url, instance_id, ssm_command, credentials
+├── outputs.tf             url, instance_id, shell commands, credentials
 ├── versions.tf            required_providers only; the caller sets the provider
 └── server/                what runs on the instance
     ├── compose.yaml       Caddy, RStudio, LiteLLM, Postgres

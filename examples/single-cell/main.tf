@@ -85,6 +85,10 @@ output "ssm_command" {
   value = module.course_server.ssm_command
 }
 
+output "ssh_command" {
+  value = module.course_server.ssh_command
+}
+
 output "data_volume_id" {
   value = module.course_server.data_volume_id
 }

@@ -118,6 +118,50 @@ variable "allowed_cidrs" {
   default     = ["0.0.0.0/0"]
 }
 
+# --- admin access -------------------------------------------------------------
+#
+# Two ways in, and you only need one.
+#
+# SSM Session Manager works out of the box with no open port and no key, but
+# the person opening the shell needs ssm:StartSession on their own IAM identity
+# (see docs/operator-policy.json). If you cannot get that permission granted,
+# SSH is the way in: it needs no extra IAM at all, because a security group and
+# a key pair are the whole authorisation story.
+
+variable "ssh_public_key" {
+  description = <<-EOT
+    An OpenSSH public key, e.g. file("~/.ssh/id_ed25519.pub"). Setting it
+    creates a key pair, opens port 22 to ssh_allowed_cidrs, and lets you in as
+    the `ubuntu` user:
+
+      $(terraform output -raw ssh_command)
+
+    Leave it null (the default) and no port 22 exists at all; use SSM instead.
+
+    Changing this between applies changes the instance's key_name, which AWS
+    can only do by REPLACING the instance. Decide before the course starts.
+
+    Never pass a PRIVATE key here. The public half is the one ending in .pub.
+  EOT
+  type        = string
+  default     = null
+}
+
+variable "ssh_allowed_cidrs" {
+  description = <<-EOT
+    Who may reach port 22. Required when ssh_public_key is set, with no default
+    on purpose: port 22 open to the whole internet collects continuous
+    brute-force traffic, and that should be a decision rather than something
+    you inherit.
+
+    Your current address:  curl -s https://checkip.amazonaws.com
+    then pass ["<that>/32"]. Use ["0.0.0.0/0"] only if you move between
+    networks and accept the noise - key-only auth still applies either way.
+  EOT
+  type        = list(string)
+  default     = null
+}
+
 # --- software -----------------------------------------------------------------
 
 variable "rstudio_base_image" {

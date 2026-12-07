@@ -7,6 +7,20 @@ November 2026 single-cell course, and generalised into a reusable module.
 
 ### Added
 
+- Optional SSH access: `ssh_public_key` and `ssh_allowed_cidrs`, plus an
+  `ssh_command` output. Setting a key creates an `aws_key_pair`, opens port 22
+  to `ssh_allowed_cidrs` only, and lets an admin in as `ubuntu`.
+
+  SSM Session Manager remains the default and the only route when the key is
+  unset (no port 22 exists). SSH is there because SSM needs `ssm:StartSession`
+  on the operator's own IAM identity, and whoever runs the course often has EC2
+  rights without the IAM rights to grant themselves that.
+
+  `ssh_allowed_cidrs` has no default and is enforced by a precondition: setting
+  a key without saying who may reach port 22 fails the plan. It is a separate
+  list from `allowed_cidrs` — the web interface is for participants, a shell is
+  not. Note that adding or removing the key replaces the instance, because
+  `key_name` is immutable on AWS.
 - `architecture` variable (`x86_64` | `arm64`). It selects the Ubuntu AMI
   architecture and the matching goose release asset (`x86_64-` vs
   `aarch64-unknown-linux-gnu`), so Graviton instance types work. The AMI data
