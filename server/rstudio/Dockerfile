@@ -8,10 +8,13 @@ ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
 
 ARG GOOSE_VERSION=v1.53.0
+# x86_64 or aarch64, passed by compose.yaml from the architecture variable.
+# goose publishes both for linux-gnu.
+ARG GOOSE_ARCH=x86_64
 RUN apt-get update \
     && apt-get install -y --no-install-recommends acl bzip2 ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
-    && curl -fsSL -o /tmp/goose.tar.bz2 "https://github.com/aaif-goose/goose/releases/download/${GOOSE_VERSION}/goose-x86_64-unknown-linux-gnu.tar.bz2" \
+    && curl -fsSL -o /tmp/goose.tar.bz2 "https://github.com/aaif-goose/goose/releases/download/${GOOSE_VERSION}/goose-${GOOSE_ARCH}-unknown-linux-gnu.tar.bz2" \
     && tar -xjf /tmp/goose.tar.bz2 -C /usr/local/bin ./goose \
     && rm /tmp/goose.tar.bz2 \
     && goose --version

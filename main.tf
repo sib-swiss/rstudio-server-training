@@ -72,13 +72,25 @@ resource "aws_iam_instance_profile" "server" {
 
 # --- server -------------------------------------------------------------------
 
+locals {
+  # AWS, Ubuntu AMI names and goose release assets each spell the architectures
+  # differently. var.architecture uses AWS's spelling; these map to the others.
+  ami_arch   = var.architecture == "arm64" ? "arm64" : "amd64"
+  goose_arch = var.architecture == "arm64" ? "aarch64" : "x86_64"
+}
+
 data "aws_ami" "ubuntu" {
   most_recent = true
   owners      = ["099720109477"] # Canonical
 
   filter {
     name   = "name"
-    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"]
+    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-${local.ami_arch}-server-*"]
+  }
+
+  filter {
+    name   = "architecture"
+    values = [var.architecture]
   }
 }
 
@@ -112,6 +124,7 @@ data "cloudinit_config" "server" {
             SITE_ADDRESS=${local.hostname}
             RSTUDIO_BASE_IMAGE=${var.rstudio_base_image}
             GOOSE_VERSION=${var.goose_version}
+            GOOSE_ARCH=${local.goose_arch}
             LITELLM_VERSION=${var.litellm_version}
             LLM_MODEL_ALIAS=${var.llm_model_alias}
             GROUP_COUNT=${var.group_count}

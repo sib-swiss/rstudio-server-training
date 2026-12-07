@@ -77,6 +77,29 @@ variable "instance_type" {
   type        = string
 }
 
+variable "architecture" {
+  description = <<-EOT
+    CPU architecture, in AWS's spelling. Must match instance_type:
+    "x86_64" for Intel/AMD families (r7i, m7i, c7i), "arm64" for Graviton
+    families (r8g, m8g, c8g, t4g), which are typically ~20% cheaper for the
+    same memory.
+
+    Before switching to arm64, check that your rstudio_base_image is published
+    for linux/arm64 at the exact tag you pin. A multi-arch ":latest" is not
+    enough: a release tag built only for amd64 will fail to pull, and that
+    failure happens ~10 minutes into bootstrap, not at terraform apply.
+
+      docker manifest inspect <your-image:tag> | grep architecture
+  EOT
+  type        = string
+  default     = "x86_64"
+
+  validation {
+    condition     = contains(["x86_64", "arm64"], var.architecture)
+    error_message = "architecture must be \"x86_64\" or \"arm64\"."
+  }
+}
+
 variable "root_volume_gb" {
   description = "Holds the OS and the Docker images. A large course image needs more."
   type        = number

@@ -5,6 +5,17 @@
 Extracted from `infra/` in sib-swiss/single-cell-r-training, where it ran the
 November 2026 single-cell course, and generalised into a reusable module.
 
+### Added
+
+- `architecture` variable (`x86_64` | `arm64`). It selects the Ubuntu AMI
+  architecture and the matching goose release asset (`x86_64-` vs
+  `aarch64-unknown-linux-gnu`), so Graviton instance types work. The AMI data
+  source now also filters on `architecture` explicitly, rather than relying on
+  the name pattern alone.
+
+  The module side is complete, but the course image is the real constraint: it
+  must be published for `linux/arm64` at the pinned tag.
+
 ### Changed on extraction
 
 - The AWS provider block moved out of the module to the caller. A module that

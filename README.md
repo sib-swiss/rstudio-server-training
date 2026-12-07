@@ -206,6 +206,21 @@ OpenRouter key.
 
 Most courses need nothing but the five required variables. Beyond that:
 
+- **ARM / Graviton** — set `architecture = "arm64"` and a Graviton
+  `instance_type` (`r8g`, `m8g`, `c8g`, `t4g`). Typically ~20% cheaper for the
+  same memory. The module picks the arm64 Ubuntu AMI and the `aarch64` goose
+  build automatically.
+
+  The binding constraint is **your course image**: it must be published for
+  `linux/arm64` at the exact tag you pin. Check before you apply, because a
+  missing arm64 variant fails ~10 minutes into bootstrap rather than at
+  `terraform apply`:
+
+  ```bash
+  docker manifest inspect sibswiss/training-singlecell-rstudio:2026.3 \
+    | grep architecture
+  ```
+
 - **A much lighter course** — drop `instance_type` and `data_volume_gb`.
 - **A bigger course image** — raise `root_volume_gb` above 100.
 - **No group work** — set `group_count = 0`. `/group_work` is still created and
