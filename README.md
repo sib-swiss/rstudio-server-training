@@ -39,12 +39,24 @@ variable "openrouter_api_key" {
 module "course_server" {
   source = "github.com/sib-swiss/rstudio-server-training?ref=v1.0.0"
 
+  # --- required ---------------------------------------------------------
   name               = "proteomics-2027-03"       # one per course RUN
-  participant_count  = 24
-  instance_type      = "r7i.4xlarge"
+  participant_count  = 24                         # include spares
+  instance_type      = "r7i.4xlarge"              # ~12-16 GiB per participant
   rstudio_base_image = "sibswiss/training-proteomics-rstudio:2027.1"
-
   openrouter_api_key = var.openrouter_api_key
+
+  # --- optional: the knobs a new course usually touches -----------------
+  # Values shown are the defaults; delete any line you do not need to change.
+
+  architecture   = "x86_64" # "arm64" for Graviton (r8g, m8g, c8g, t4g)
+  root_volume_gb = 100      # OS and Docker images; raise for a big course image
+  data_volume_gb = 600      # /home, /group_work, LiteLLM db, certificates
+  group_count    = 4        # pre-made /group_work/group1..N; 0 for none
+
+  goose_version    = "v1.53.0"
+  openrouter_model = "deepseek/deepseek-v4.1-flash-1017" # what the proxy calls
+  llm_model_alias  = "deepseek-v4.1-flash"               # what participants see
 }
 
 output "url" { value = module.course_server.url }

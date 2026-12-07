@@ -53,4 +53,13 @@ for d in "${dirs[@]}"; do
   echo "ok   $name ($(wc -l < "$d/main.tf" | tr -d ' ') lines)"
 done
 
+# The README presents the optional arguments as "values shown are the
+# defaults". That is a claim about variables.tf, so check it rather than
+# trust it: a default changed there would otherwise leave the README quietly
+# lying.
+if ! python3 "$repo/scripts/check_defaults.py" --label README.md \
+     "$repo/variables.tf" "$work"/snippet*/main.tf; then
+  status=1
+fi
+
 exit $status
