@@ -1,0 +1,57 @@
+{
+  "_comment": [
+    "Identity-based policy for a trainer who needs an admin shell on the course",
+    "server. Session Manager checks permissions at BOTH ends: the module gives",
+    "the instance AmazonSSMManagedInstanceCore, but the human calling",
+    "ssm:StartSession needs their own policy, which this is.",
+    "",
+    "Replace COURSE-NAME with the `name` you passed to the module, e.g.",
+    "sc-2026-11, so this grants a shell on that course's server and nothing",
+    "else. A wildcard such as sc-* covers every run of one course.",
+    "",
+    "The Name tag is set by the module itself (aws_instance.server), so this",
+    "works whether or not the caller configures provider default_tags.",
+    "",
+    "Remove this _comment key before uploading: IAM rejects unknown top-level",
+    "keys. jq 'del(._comment)' operator-policy.json"
+  ],
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ShellOnThisCourseServer",
+      "Effect": "Allow",
+      "Action": "ssm:StartSession",
+      "Resource": "arn:aws:ec2:*:*:instance/*",
+      "Condition": {
+        "StringLike": {
+          "ssm:resourceTag/Name": "COURSE-NAME-server"
+        }
+      }
+    },
+    {
+      "Sid": "DefaultShellDocument",
+      "Effect": "Allow",
+      "Action": "ssm:StartSession",
+      "Resource": "arn:aws:ssm:*:*:document/SSM-SessionManagerRunShell"
+    },
+    {
+      "Sid": "ManageOwnSessionsOnly",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:TerminateSession",
+        "ssm:ResumeSession"
+      ],
+      "Resource": "arn:aws:ssm:*:*:session/${aws:username}-*"
+    },
+    {
+      "Sid": "SeeWhetherTheInstanceHasRegistered",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:DescribeSessions",
+        "ssm:GetConnectionStatus",
+        "ssm:DescribeInstanceInformation"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

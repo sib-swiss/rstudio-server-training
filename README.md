@@ -144,6 +144,33 @@ encrypted backend, and `terraform destroy` after the course.
 - Terraform ≥ 1.6, the AWS CLI with credentials for the target account, and the
   [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
   for admin access (there is no SSH port).
+- **`ssm:StartSession` on your own IAM identity.** Session Manager checks both
+  ends. This module gives the *instance* `AmazonSSMManagedInstanceCore`, but the
+  *person* opening a shell needs their own identity-based policy, and no AWS
+  managed policy grants just that. Without it:
+
+  ```
+  AccessDeniedException ... is not authorized to perform: ssm:StartSession
+  ... because no identity-based policy allows the ssm:StartSession action
+  ```
+
+  `docs/operator-policy.json` is a least-privilege policy scoped by the `Name`
+  tag the module sets, so it grants a shell on one course's server and nothing
+  else. Attach it to each trainer who needs admin access:
+
+  ```bash
+  jq 'del(._comment)' docs/operator-policy.json \
+    | sed 's/COURSE-NAME/sc-2026-11/' > /tmp/policy.json
+
+  aws iam create-policy --policy-name course-server-operator \
+    --policy-document file:///tmp/policy.json
+
+  aws iam attach-user-policy --user-name <you> \
+    --policy-arn arn:aws:iam::<account-id>:policy/course-server-operator
+  ```
+
+  Sort this out before course day; if someone else administers the AWS account,
+  that file is what to send them.
 - **vCPU quota.** A large instance such as `r7i.16xlarge` needs 64 vCPUs under
   "Running On-Demand Standard (A, C, D, H, I, M, R, T, Z) instances" in your
   region. Check Service Quotas well ahead; increases can take days.
