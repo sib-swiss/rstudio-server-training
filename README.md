@@ -1,4 +1,4 @@
-# rstudio-course-server
+# rstudio-server-training
 
 A Terraform module that stands up a shared RStudio Server on AWS for a training
 course: one EC2 instance, one Linux account per participant, and an AI coding
@@ -22,7 +22,7 @@ run on their own laptops stays unchanged.
 
 ## Using it
 
-In your course repository, create `infra/main.tf`:
+In the course directory, create `infra/main.tf`:
 
 ```hcl
 provider "aws" {
@@ -30,7 +30,7 @@ provider "aws" {
 }
 
 module "course_server" {
-  source = "github.com/sib-swiss/rstudio-course-server?ref=v1.0.0"
+  source = "github.com/sib-swiss/rstudio-server-training?ref=v1.0.0"
 
   name               = "proteomics-2027-03"       # one per course RUN
   participant_count  = 24

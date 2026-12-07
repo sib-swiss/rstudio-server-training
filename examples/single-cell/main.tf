@@ -44,7 +44,7 @@ variable "openrouter_api_key" {
 module "course_server" {
   # Pin a tag. Tracking a branch means an unrelated change to the module can
   # alter a server during a course.
-  source = "github.com/sib-swiss/rstudio-course-server?ref=v1.0.0"
+  source = "github.com/sib-swiss/rstudio-server-training?ref=v1.0.0"
 
   # To develop against a local checkout instead:
   # source = "../.."
