@@ -29,6 +29,13 @@ provider "aws" {
   region = "eu-central-1"
 }
 
+# Required. TF_VAR_* sets variables of the ROOT module only, never a module's
+# inputs directly, so the key has to be declared here and passed down.
+variable "openrouter_api_key" {
+  type      = string
+  sensitive = true
+}
+
 module "course_server" {
   source = "github.com/sib-swiss/rstudio-server-training?ref=v1.0.0"
 

@@ -1,0 +1,70 @@
+name: validate
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.16.6"
+          terraform_wrapper: false
+
+      - name: Formatting
+        run: terraform fmt -recursive -check -diff
+
+      - name: Module validates
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
+
+      # The examples point at a tagged release that may not exist yet, and we
+      # want to test THIS commit regardless, so rewrite the source to the
+      # checkout before validating.
+      - name: Examples validate as real module calls
+        run: |
+          status=0
+          for d in examples/*/; do
+            work="$(mktemp -d)"
+            cp "$d"/*.tf "$work/"
+            sed -i -E "s|source = \"github.com/[^\"]+\"|source = \"$PWD\"|" "$work"/*.tf
+            if ( cd "$work" && terraform init -backend=false -input=false >/dev/null && terraform validate >/dev/null ); then
+              echo "ok   $d"
+            else
+              echo "FAIL $d"
+              ( cd "$work" && terraform validate ) || true
+              status=1
+            fi
+          done
+          exit $status
+
+      # A snippet nobody runs is a claim, not an example. This exists because
+      # the quick-start once shipped referencing an undeclared variable.
+      - name: README snippets validate
+        run: ./scripts/check-docs.sh
+
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # bash -n only parses; it cannot run these (they expect the instance).
+      - name: Shell scripts parse
+        run: |
+          for f in scripts/*.sh server/bootstrap.sh server/rstudio/course_users.sh; do
+            bash -n "$f" && echo "ok   $f"
+          done
+
+      # Advisory: the server scripts predate this repo and have never been
+      # linted. Drop continue-on-error once they are clean.
+      - name: Shellcheck (advisory)
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+          shellcheck -S warning scripts/*.sh server/bootstrap.sh server/rstudio/course_users.sh
