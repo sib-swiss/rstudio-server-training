@@ -77,7 +77,18 @@ module "course_server" {
   credentials_file = "credentials.csv"
 }
 
+# A module's outputs are NOT automatically root outputs: without these,
+# `terraform output -raw instance_id` fails with "Output not found".
 output "url" { value = module.course_server.url }
+output "hostname" { value = module.course_server.hostname }
+output "instance_id" { value = module.course_server.instance_id }
+output "ssm_command" { value = module.course_server.ssm_command }
+output "data_volume_id" { value = module.course_server.data_volume_id }
+
+output "credentials" {
+  value     = module.course_server.credentials
+  sensitive = true
+}
 ```
 
 ```bash

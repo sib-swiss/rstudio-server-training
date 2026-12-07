@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
-"""Check that values shown in the README match the module's actual defaults.
+"""Check the README's claims against the module it documents.
 
-The README's usage example presents its optional arguments as "values shown are
-the defaults". That is a claim about variables.tf. Changing a default there
-would otherwise leave the README quietly wrong, which is the failure this repo
-keeps trying to design out.
+Three claims, each of which has been wrong at least once:
 
-Only arguments that (a) have a default in variables.tf and (b) appear in the
-snippet are compared. Required arguments have no default and are skipped; so
-are any whose snippet value is deliberately illustrative rather than the
-default -- mark those with a trailing `# not-a-default` comment.
+1. "Every value shown is the default" -- compared against variables.tf.
+   Required arguments have no default and are skipped, as are values that are
+   deliberately illustrative; mark those `# not-a-default`.
 
-    check_defaults.py [--label README.md] variables.tf snippet/main.tf [...]
+2. The usage example lists every variable. One added to variables.tf with no
+   line in the example is a gap, not a style choice. A genuinely niche knob
+   can opt out with `# readme:skip` on its variable block.
 
---label names the file a human should edit. The snippets are extracted to a
+3. Every `terraform output <name>` the README tells people to run resolves to
+   a root output declared in the example. Module outputs are NOT root outputs,
+   so a missing re-export fails in the reader's terminal and nowhere else.
+
+    check_readme.py [--label README.md] [--readme README.md] \\
+        variables.tf snippet/main.tf [...]
+
+--label names the file a human should edit; the snippets are extracted to a
 temporary directory, so without it a failure points somewhere nobody can fix.
+--readme is the prose scanned for `terraform output` commands.
 """
 
 import os
@@ -24,6 +30,10 @@ import sys
 VAR_BLOCK = re.compile(r'^variable\s+"([^"]+)"\s*\{', re.M)
 DEFAULT = re.compile(r'^\s*default\s*=\s*(.+?)\s*$', re.M)
 ASSIGN = re.compile(r'^\s{2}([a-z_][a-z0-9_]*)\s*=\s*(.+?)\s*$')
+OUTPUT_DECL = re.compile(r'^output\s+"([^"]+)"', re.M)
+OUTPUT_USE = re.compile(
+    r"terraform\s+output\s+(?:-raw\s+|-json\s+)?([a-z_][a-z0-9_]*)"
+)
 
 
 def norm(v: str) -> str:
@@ -62,9 +72,12 @@ def defaults(path: str) -> tuple[dict[str, str], set[str]]:
 
 def main() -> int:
     args = sys.argv[1:]
-    label = None
-    if args and args[0] == "--label":
-        label, args = args[1], args[2:]
+    label = readme = None
+    while args and args[0] in ("--label", "--readme"):
+        if args[0] == "--label":
+            label, args = args[1], args[2:]
+        else:
+            readme, args = args[1], args[2:]
     if len(args) < 2:
         print(__doc__, file=sys.stderr)
         return 2
@@ -119,8 +132,27 @@ def main() -> int:
               "`# readme:skip`.")
         return 1
 
+    # Every `terraform output X` the README hands the reader must resolve to a
+    # root output in the example. A module output is not a root output.
+    outs_used: set[str] = set()
+    outs_declared: set[str] = set()
+    if readme:
+        outs_used = set(OUTPUT_USE.findall(open(readme).read()))
+        for path in args[1:]:
+            outs_declared |= set(OUTPUT_DECL.findall(open(path).read()))
+        unresolvable = sorted(outs_used - outs_declared)
+        if unresolvable:
+            print(f"FAIL {label or readme} runs `terraform output` for names "
+                  f"the example never declares: {', '.join(unresolvable)}")
+            print("  A module's outputs are not root outputs. Re-export each "
+                  "in the example:")
+            for n in unresolvable:
+                print(f'    output "{n}" {{ value = module.course_server.{n} }}')
+            return 1
+
+    extra = f", {len(outs_used)} output refs resolve" if readme else ""
     print(f"ok   README defaults match variables.tf ({checked} compared, "
-          f"{len(declared)} variables all present)")
+          f"{len(declared)} variables all present{extra})")
     return 0
 
 

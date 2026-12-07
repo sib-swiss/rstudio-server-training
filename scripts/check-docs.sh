@@ -57,7 +57,8 @@ done
 # defaults". That is a claim about variables.tf, so check it rather than
 # trust it: a default changed there would otherwise leave the README quietly
 # lying.
-if ! python3 "$repo/scripts/check_defaults.py" --label README.md \
+if ! python3 "$repo/scripts/check_readme.py" \
+     --label README.md --readme "$repo/README.md" \
      "$repo/variables.tf" "$work"/snippet*/main.tf; then
   status=1
 fi

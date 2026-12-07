@@ -66,10 +66,30 @@ module "course_server" {
   llm_budget_per_user_usd = 10
 }
 
+# A module's outputs are NOT automatically root outputs. Re-export everything
+# the README's operating commands use, or `terraform output -raw instance_id`
+# fails with "Output not found".
 output "url" {
   value = module.course_server.url
 }
 
+output "hostname" {
+  value = module.course_server.hostname
+}
+
+output "instance_id" {
+  value = module.course_server.instance_id
+}
+
 output "ssm_command" {
   value = module.course_server.ssm_command
+}
+
+output "data_volume_id" {
+  value = module.course_server.data_volume_id
+}
+
+output "credentials" {
+  value     = module.course_server.credentials
+  sensitive = true
 }
